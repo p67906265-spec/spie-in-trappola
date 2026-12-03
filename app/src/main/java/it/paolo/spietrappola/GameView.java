@@ -2,6 +2,9 @@ package it.paolo.spietrappola;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
@@ -36,7 +39,7 @@ public class GameView extends View {
         float x = 80f, y = 60f;
         boolean[] has = new boolean[4];
         int hp = 3, bombs = 3, springs = 3, actKind = 0;
-        float stun, act, cool, flash, swing, msgT, walk;
+        float stun, act, cool, flash, swing, msgT, walk, boom;
         Furn actFurn;
         boolean human, faceRight = true;
         String msg = "";
@@ -59,6 +62,9 @@ public class GameView extends View {
     float W, H, s, ox, hdr, p1y, p2y, ctrlTop, jx, jy, jr, br;
     final float[] bx = new float[4], by = new float[4];
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint bgPaint = new Paint();
+    final Path path = new Path();
+    float anim;
 
     public GameView(Context ctx) {
         super(ctx);
@@ -107,12 +113,13 @@ public class GameView extends View {
         W = w;
         H = h;
         hdr = H * 0.04f;
-        s = Math.min(W / RW, (H * 0.66f - hdr - 24f) / (2f * PH));
+        s = Math.min((W - 32f) / RW, (H * 0.66f - hdr - 48f) / (2f * PH));
         ox = (W - RW * s) / 2f;
-        p1y = hdr + 8f;
+        p1y = hdr + 14f;
         float ph = PH * s;
-        p2y = p1y + ph + 8f;
-        ctrlTop = p2y + ph + 8f;
+        p2y = p1y + ph + 18f;
+        ctrlTop = p2y + ph + 16f;
+        bgPaint.setShader(new LinearGradient(0, 0, 0, H, 0xFF5246E0, 0xFF1D1480, Shader.TileMode.CLAMP));
         float ch = H - ctrlTop;
         jr = Math.min(W * 0.2f, ch * 0.4f);
         jx = W * 0.24f;
@@ -240,13 +247,14 @@ public class GameView extends View {
         if (dx > 0.001f) sp.faceRight = true;
         else if (dx < -0.001f) sp.faceRight = false;
         sp.walk += Math.abs(dx) + Math.abs(dy);
-        sp.x = clamp(sp.x + dx, 6f, 154f);
         sp.y = clamp(sp.y + dy, 34f, 88f);
+        float lim = 16f * (90f - sp.y) / 60f + 2.5f;
+        sp.x = clamp(sp.x + dx, lim, 160f - lim);
         int c = sp.room % 3, row = sp.room / 3;
-        if (sp.x <= 6.01f && sp.y >= 48f && sp.y <= 78f && c > 0) {
-            enter(sp, sp.room - 1, 148f, sp.y);
-        } else if (sp.x >= 153.99f && sp.y >= 48f && sp.y <= 78f && c < 2) {
-            enter(sp, sp.room + 1, 12f, sp.y);
+        if (sp.x <= lim + 0.05f && sp.y >= 48f && sp.y <= 78f && c > 0) {
+            enter(sp, sp.room - 1, 143f, sp.y);
+        } else if (sp.x >= 159.95f - lim && sp.y >= 48f && sp.y <= 78f && c < 2) {
+            enter(sp, sp.room + 1, 17f, sp.y);
         } else if (sp.y <= 34.01f && sp.x >= 70f && sp.x <= 90f) {
             if (row == 1) {
                 enter(sp, sp.room - 3, sp.x, 86f);
@@ -349,6 +357,7 @@ public class GameView extends View {
         sp.actFurn = null;
         if (kind == 1) {
             sp.stun = 4f;
+            sp.boom = 0.6f;
             List<Integer> have = new ArrayList<>();
             for (int i = 0; i < 4; i++) if (sp.has[i]) have.add(i);
             if (!have.isEmpty()) {
@@ -381,7 +390,7 @@ public class GameView extends View {
         o.flash = 0.35f;
         o.actKind = 0;
         o.actFurn = null;
-        o.x = clamp(o.x + (o.x >= sp.x ? 8f : -8f), 8f, 152f);
+        o.x = clamp(o.x + (o.x >= sp.x ? 8f : -8f), 20f, 140f);
         say(sp, "Colpito!");
         if (o.hp <= 0) {
             o.hp = 3;
@@ -397,6 +406,7 @@ public class GameView extends View {
         sp.flash -= dt;
         sp.swing -= dt;
         sp.msgT -= dt;
+        sp.boom -= dt;
         if (sp.stun > 0) {
             sp.stun -= dt;
             if (sp.stun < 0) sp.stun = 0;
@@ -583,6 +593,8 @@ public class GameView extends View {
 
     // ---------------------------------------------------------------- drawing
 
+    static final int[] BOOK_COL = {0xFFC0392B, 0xFF2E6FBF, 0xFF2E9B5A, 0xFFE0B030, 0xFF8E44AD, 0xFFE67E22};
+
     void txt(Canvas c, String t, float x, float y, float size, int col, Paint.Align al, boolean bold) {
         p.setStyle(Paint.Style.FILL);
         p.setTextSize(size);
@@ -592,10 +604,91 @@ public class GameView extends View {
         c.drawText(t, x, y, p);
     }
 
+    void txtS(Canvas c, String t, float x, float y, float size, int col, Paint.Align al, float sh) {
+        txt(c, t, x + sh, y + sh, size, 0xAA000000, al, true);
+        txt(c, t, x, y, size, col, al, true);
+    }
+
     void rect(Canvas c, float l, float t, float r, float b, int col) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(col);
-        c.drawRect(l, t, r, b, p);
+        c.drawRect(Math.min(l, r), Math.min(t, b), Math.max(l, r), Math.max(t, b), p);
+    }
+
+    void rrect(Canvas c, float l, float t, float r, float b, float rad, int col) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(col);
+        c.drawRoundRect(l, t, r, b, rad, rad, p);
+    }
+
+    void circ(Canvas c, float x, float y, float r, int col) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(col);
+        c.drawCircle(x, y, r, p);
+    }
+
+    void ring(Canvas c, float x, float y, float r, float w, int col) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(w);
+        p.setColor(col);
+        c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    void oval(Canvas c, float l, float t, float r, float b, int col) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(col);
+        c.drawOval(l, t, r, b, p);
+    }
+
+    void poly(Canvas c, int fill, int line, float lw, float... pts) {
+        path.reset();
+        path.moveTo(pts[0], pts[1]);
+        for (int i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
+        path.close();
+        if (fill != 0) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(fill);
+            c.drawPath(path, p);
+        }
+        if (line != 0) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(lw);
+            p.setColor(line);
+            c.drawPath(path, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    void line(Canvas c, float x1, float y1, float x2, float y2, float w, int col) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(w);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(col);
+        c.drawLine(x1, y1, x2, y2, p);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    void star(Canvas c, float cx, float cy, float ro, float ri, int n, int col) {
+        path.reset();
+        for (int i = 0; i < n * 2; i++) {
+            float r = (i % 2 == 0) ? ro : ri;
+            double a = Math.PI * i / n - Math.PI / 2;
+            float px = (float) (cx + Math.cos(a) * r), py = (float) (cy + Math.sin(a) * r);
+            if (i == 0) path.moveTo(px, py);
+            else path.lineTo(px, py);
+        }
+        path.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(col);
+        c.drawPath(path, p);
+    }
+
+    void heart(Canvas c, float cx, float cy, float r, int col) {
+        circ(c, cx - r * 0.5f, cy - r * 0.3f, r * 0.58f, col);
+        circ(c, cx + r * 0.5f, cy - r * 0.3f, r * 0.58f, col);
+        poly(c, col, 0, 0, cx - r * 1.05f, cy - r * 0.05f, cx + r * 1.05f, cy - r * 0.05f, cx, cy + r * 1.1f);
     }
 
     @Override
@@ -603,9 +696,10 @@ public class GameView extends View {
         long now = System.nanoTime();
         float dt = lastNs == 0 ? 0.016f : Math.min(0.05f, (now - lastNs) / 1e9f);
         lastNs = now;
+        anim += dt;
         update(dt);
 
-        c.drawColor(0xFF3B2FC9);
+        c.drawRect(0, 0, W, H, bgPaint);
         if (state == MENU) {
             drawMenu(c);
         } else {
@@ -620,10 +714,30 @@ public class GameView extends View {
 
     void drawMenu(Canvas c) {
         float cx = W / 2f;
-        txt(c, "SPIE IN", cx, H * 0.14f, W * 0.13f, 0xFFFFFFFF, Paint.Align.CENTER, true);
-        txt(c, "TRAPPOLA", cx, H * 0.14f + W * 0.15f, W * 0.15f, 0xFFFFE000, Paint.Align.CENTER, true);
+        txtS(c, "SPIE IN", cx, H * 0.085f, W * 0.12f, 0xFFFFFFFF, Paint.Align.CENTER, W * 0.008f);
+        txtS(c, "TRAPPOLA", cx, H * 0.085f + W * 0.15f, W * 0.15f, 0xFFFFE000, Paint.Align.CENTER, W * 0.01f);
+        Spy a = new Spy(), b = new Spy();
+        a.human = true;
+        a.x = -17f;
+        a.y = 88f;
+        a.walk = anim * 5f;
+        b.x = 17f;
+        b.y = 88f;
+        b.faceRight = false;
+        b.walk = anim * 5f + 2f;
+        c.save();
+        c.translate(cx, H * 0.345f);
+        float k = W / 85f;
+        c.scale(k, k);
+        drawSpy(c, a);
+        drawSpy(c, b);
+        star(c, 0f, -18f + (float) Math.sin(anim * 4) * 1.5f, 4f, 1.8f, 5, 0xFFFFE000);
+        c.restore();
+        float cardTop = H * 0.375f;
+        float cardBot = H * 0.84f;
+        rrect(c, W * 0.06f, cardTop, W * 0.94f, cardBot, 36f, 0x66000020);
         float sz = W * 0.04f;
-        float y = H * 0.36f;
+        float y = cardTop + sz * 2f;
         String[] lines = {
                 "Due spie, una sola via d'uscita.",
                 "",
@@ -634,40 +748,89 @@ public class GameView extends View {
                 "",
                 "CERCA: apri un mobile",
                 "BOMBA / MOLLA: piazza trappole",
-                "(le vedi solo tu, la CPU cade!)",
+                "(le vedi solo tu, la CPU ci cade!)",
                 "COLPISCI: combatti la spia nera",
                 "",
                 "Hai 3 minuti."
         };
         for (String l : lines) {
             txt(c, l, cx, y, sz, 0xFFFFFFFF, Paint.Align.CENTER, false);
-            y += sz * 1.45f;
+            y += sz * 1.4f;
         }
-        txt(c, "TOCCA PER GIOCARE", cx, H * 0.88f, W * 0.06f, 0xFF7CFF8A, Paint.Align.CENTER, true);
+        float pulse = 1f + 0.05f * (float) Math.sin(anim * 5);
+        txtS(c, "TOCCA PER GIOCARE", cx, H * 0.91f, W * 0.062f * pulse, 0xFF7CFF8A, Paint.Align.CENTER, W * 0.004f);
     }
 
     void drawTop(Canvas c) {
-        txt(c, "SPIE IN TRAPPOLA", W * 0.03f, hdr * 0.75f, hdr * 0.6f, 0xFFFFFFFF, Paint.Align.LEFT, true);
+        txtS(c, "SPIE IN TRAPPOLA", W * 0.04f, hdr * 0.78f, hdr * 0.62f, 0xFFFFFFFF, Paint.Align.LEFT, 2f);
         int t = (int) Math.ceil(timeLeft);
         String ts = (t / 60) + ":" + (t % 60 < 10 ? "0" : "") + (t % 60);
-        txt(c, ts, W * 0.97f, hdr * 0.75f, hdr * 0.65f, timeLeft < 30 ? 0xFFFF6060 : 0xFFFFE000,
+        rrect(c, W * 0.97f - hdr * 2.6f, hdr * 0.1f, W * 0.97f, hdr * 0.98f, hdr * 0.3f, 0xAA0A0A40);
+        txt(c, ts, W * 0.97f - hdr * 0.3f, hdr * 0.78f, hdr * 0.62f, timeLeft < 30 ? 0xFFFF6060 : 0xFFFFE000,
                 Paint.Align.RIGHT, true);
     }
 
+    void drawItemIcon(Canvas c, int i, float cx, float cy, boolean on) {
+        rrect(c, cx - 6.2f, cy - 5.2f, cx + 6.2f, cy + 5.2f, 1.5f, on ? 0xFF2E7D4F : 0xFF332D86);
+        switch (i) {
+            case 0:
+                rect(c, cx - 3.5f, cy - 4.2f, cx + 3.5f, cy + 4.2f, 0xFFFAFAFA);
+                poly(c, 0xFFC8C8D0, 0, 0, cx + 1.2f, cy - 4.2f, cx + 3.5f, cy - 4.2f, cx + 3.5f, cy - 1.9f);
+                rect(c, cx - 2.4f, cy - 2.2f, cx + 0.6f, cy - 1.5f, 0xFF3060C0);
+                rect(c, cx - 2.4f, cy - 0.2f, cx + 2.4f, cy + 0.5f, 0xFF3060C0);
+                rect(c, cx - 2.4f, cy + 1.8f, cx + 2.4f, cy + 2.5f, 0xFF3060C0);
+                break;
+            case 1:
+                circ(c, cx - 2.6f, cy, 2.5f, 0xFFF0C030);
+                circ(c, cx - 2.6f, cy, 1f, on ? 0xFF2E7D4F : 0xFF332D86);
+                rect(c, cx - 0.5f, cy - 0.6f, cx + 4.6f, cy + 0.6f, 0xFFF0C030);
+                rect(c, cx + 3f, cy + 0.6f, cx + 4.2f, cy + 2.6f, 0xFFF0C030);
+                rect(c, cx + 1.2f, cy + 0.6f, cx + 2.2f, cy + 2f, 0xFFF0C030);
+                break;
+            case 2:
+                rect(c, cx - 5f, cy - 3.2f, cx + 5f, cy + 3.2f, 0xFF3FA35A);
+                rect(c, cx - 4.2f, cy - 2.4f, cx + 4.2f, cy + 2.4f, 0xFF63C97C);
+                circ(c, cx, cy, 1.9f, 0xFF2E8048);
+                txt(c, "$", cx, cy + 1.3f, 3.6f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+                break;
+            default:
+                rect(c, cx - 3.5f, cy - 4.4f, cx + 3.5f, cy + 4.4f, 0xFF8B1E2D);
+                rect(c, cx - 3.5f, cy - 4.4f, cx - 2.7f, cy + 4.4f, 0xFF5E1220);
+                circ(c, cx + 0.3f, cy - 0.6f, 1.7f, 0xFFF0C030);
+                rect(c, cx - 1.6f, cy + 2.2f, cx + 2.2f, cy + 2.9f, 0xFFF0C030);
+                break;
+        }
+        if (!on) rrect(c, cx - 6.2f, cy - 5.2f, cx + 6.2f, cy + 5.2f, 1.5f, 0xB0262070);
+    }
+
     void drawPanel(Canvas c, Spy me, float py, String label) {
+        float pw = RW * s, ph = PH * s;
+        rrect(c, ox - 10f, py - 10f, ox + pw + 10f, py + ph + 10f, 18f, 0xFF5D6076);
+        rrect(c, ox - 8f, py - 8f, ox + pw + 8f, py + ph + 8f, 16f, 0xFFB9BCCD);
+        rrect(c, ox - 4f, py - 4f, ox + pw + 4f, py + ph + 4f, 8f, 0xFF0C0C1E);
+
         c.save();
         c.translate(ox, py);
         c.scale(s, s);
         c.clipRect(0, 0, RW, PH);
-        rect(c, 0, 0, RW, HUD, 0xFF2A2090);
+        rect(c, 0, 0, RW, HUD, 0xFF1E1670);
+        rect(c, 0, HUD - 1f, RW, HUD, 0xFF4A3FC0);
         txt(c, label, 3f, 10f, 7f, 0xFFFFFFFF, Paint.Align.LEFT, true);
-        txt(c, "Vite " + me.hp, 36f, 10f, 7f, 0xFFFF9090, Paint.Align.LEFT, true);
-        txt(c, "B" + me.bombs + " M" + me.springs, 64f, 10f, 7f, 0xFFFFD27F, Paint.Align.LEFT, true);
-        for (int i = 0; i < 4; i++) {
-            float x0 = 100f + i * 15f;
-            rect(c, x0, 2f, x0 + 13f, 12f, me.has[i] ? 0xFF3CCB5A : 0xFF4A44A8);
-            txt(c, ITEM_LET[i], x0 + 6.5f, 10f, 7f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+        for (int i = 0; i < 3; i++) heart(c, 36f + i * 7f, 6.3f, 2.5f, i < me.hp ? 0xFFFF4A5A : 0xFF4A3F8A);
+        // bomba
+        circ(c, 61f, 7.5f, 2.4f, 0xFF111111);
+        circ(c, 60.3f, 6.8f, 0.7f, 0xFF777777);
+        line(c, 62.4f, 5.6f, 63.6f, 3.8f, 0.5f, 0xFFD0B070);
+        circ(c, 63.8f, 3.5f, 0.8f, 0xFFFFD040);
+        txt(c, "x" + me.bombs, 65.5f, 10f, 6.5f, 0xFFFFD27F, Paint.Align.LEFT, true);
+        // molla
+        for (int i = 0; i < 5; i++) {
+            float yy = 3.2f + i * 1.9f;
+            line(c, i % 2 == 0 ? 79f : 85f, yy, i % 2 == 0 ? 85f : 79f, yy + 1.9f, 0.9f, 0xFF7FC0FF);
         }
+        txt(c, "x" + me.springs, 87f, 10f, 6.5f, 0xFFFFD27F, Paint.Align.LEFT, true);
+        for (int i = 0; i < 4; i++) drawItemIcon(c, i, 105f + i * 14.5f, 7f, me.has[i]);
+
         c.save();
         c.translate(0, HUD);
         c.clipRect(0, 0, RW, RH);
@@ -678,168 +841,389 @@ public class GameView extends View {
 
     void drawRoom(Canvas c, Spy me) {
         int col = me.room % 3, row = me.room / 3;
-        rect(c, 0, 0, RW, RH, 0xFF8E3B46);
-        rect(c, 3, 3, 157, 30, WALL_COL[me.room]);
-        rect(c, 3, 30, 157, 87, 0xFFD9A066);
-        for (float yy : new float[]{38f, 48f, 60f, 74f}) rect(c, 3, yy, 157, yy + 0.6f, 0xFFC08850);
-        // porte
-        if (col > 0) rect(c, 0, 48, 5, 78, 0xFFE07080);
-        if (col < 2) rect(c, 155, 48, 160, 78, 0xFFE07080);
-        if (row == 1) {
-            rect(c, 70, 6, 90, 30, 0xFF7A4A24);
-            rect(c, 86, 18, 88, 20, 0xFFFFE000);
-        }
-        if (row == 0) {
-            rect(c, 70, 86, 90, 90, 0xFF3B1F10);
-            if (me.room == 1) {
-                rect(c, 70, 4, 90, 30, 0xFF2EB04A);
-                txt(c, "USCITA", 80f, 19f, 5.5f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+        int wc = WALL_COL[me.room];
+        rect(c, 0, 0, RW, RH, 0xFF2A1F3A);
+        // soffitto, pareti
+        poly(c, 0xFF6F6082, 0, 0, 0f, 0f, 160f, 0f, 144f, 8f, 16f, 8f);
+        poly(c, wc, 0, 0, 0f, 0f, 16f, 8f, 16f, 30f, 0f, 90f);
+        poly(c, 0x40000000, 0, 0, 0f, 0f, 16f, 8f, 16f, 30f, 0f, 90f);
+        poly(c, wc, 0, 0, 160f, 0f, 144f, 8f, 144f, 30f, 160f, 90f);
+        poly(c, 0x55000000, 0, 0, 160f, 0f, 144f, 8f, 144f, 30f, 160f, 90f);
+        rect(c, 16, 8, 144, 30, wc);
+        for (float xx = 16f; xx < 144f; xx += 8f) rect(c, xx, 8, xx + 3.5f, 30, 0x14000000);
+        rect(c, 16, 8, 144, 9.4f, 0x44FFFFFF);
+        rect(c, 16, 27, 144, 30, 0x55000000);
+        rect(c, 16, 27, 144, 27.6f, 0x33FFFFFF);
+        // pavimento a scacchi in prospettiva
+        float[] ys = {30f, 37f, 46f, 58f, 73f, 90f};
+        for (int r = 0; r < 5; r++) {
+            float l0 = 16f * (90f - ys[r]) / 60f, l1 = 16f * (90f - ys[r + 1]) / 60f;
+            float w0 = 160f - 2f * l0, w1 = 160f - 2f * l1;
+            for (int i = 0; i < 8; i++) {
+                poly(c, ((i + r) % 2 == 0) ? 0xFFDBAA6B : 0xFFC9945A, 0, 0,
+                        l0 + w0 * i / 8f, ys[r], l0 + w0 * (i + 1) / 8f, ys[r],
+                        l1 + w1 * (i + 1) / 8f, ys[r + 1], l1 + w1 * i / 8f, ys[r + 1]);
             }
         }
-        txt(c, "Stanza " + (me.room + 1), 6f, 85f, 5f, 0xFF6A3A1A, Paint.Align.LEFT, true);
+        rect(c, 16, 30, 144, 33, 0x30000000);
+        // spigoli
+        line(c, 16f, 8f, 16f, 30f, 0.5f, 0x66000000);
+        line(c, 144f, 8f, 144f, 30f, 0.5f, 0x66000000);
+        line(c, 16f, 30f, 0f, 90f, 0.5f, 0x55000000);
+        line(c, 144f, 30f, 160f, 90f, 0.5f, 0x55000000);
 
-        Furn near = nearFurn(me);
-        for (Furn f : rooms[me.room]) drawFurn(c, f, me, f == near);
-
-        Spy first = human, second = ai;
-        if (ai.y < human.y) {
-            first = ai;
-            second = human;
+        // porte laterali
+        for (int side = 0; side < 2; side++) {
+            boolean has = side == 0 ? col > 0 : col < 2;
+            if (!has) continue;
+            float xa = 16f * (90f - 80f) / 60f, ya = 80f;
+            float xb = 16f * (90f - 54f) / 60f, yb = 54f;
+            float ta = ya - 0.62f * (ya - xa / 2f), tb = yb - 0.62f * (yb - xb / 2f);
+            if (side == 1) {
+                xa = 160f - xa;
+                xb = 160f - xb;
+            }
+            poly(c, 0xFF4A2A12, 0, 0, xa, ya + 0.8f, xb, yb + 0.8f, xb, tb - 1.2f, xa, ta - 1.2f);
+            poly(c, 0xFF8A5528, 0, 0, xa, ya, xb, yb, xb, tb, xa, ta);
+            float kx = xa + (xb - xa) * 0.78f, ky = (ya + yb) / 2f - 14f;
+            circ(c, kx, ky, 0.9f, 0xFFF0C030);
         }
-        if (first.room == me.room) drawSpy(c, first);
-        if (second.room == me.room) drawSpy(c, second);
+        // porta di fondo
+        if (row == 1) {
+            rect(c, 68, 10, 92, 30, 0xFF4A2A12);
+            rect(c, 70, 12, 90, 30, 0xFF7A4A24);
+            rect(c, 72, 14, 79, 22, 0xFF6A3C1A);
+            rect(c, 81, 14, 88, 22, 0xFF6A3C1A);
+            rect(c, 72, 24, 79, 29, 0xFF6A3C1A);
+            rect(c, 81, 24, 88, 29, 0xFF6A3C1A);
+            circ(c, 87.5f, 22.5f, 1.1f, 0xFFF0C030);
+        } else if (me.room == 1) {
+            rect(c, 68, 10, 92, 30, 0xFF146A2A);
+            rect(c, 70, 12, 90, 30, 0xFF2EB04A);
+            rect(c, 72, 14, 88, 20, 0xFF1F8A38);
+            txt(c, "USCITA", 80f, 19.2f, 4.8f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            poly(c, 0xFFFFFFFF, 0, 0, 76f, 24f, 84f, 24f, 80f, 28.5f);
+        } else {
+            // finestra
+            rect(c, 60, 11, 100, 26, 0xFFF4F0E0);
+            rect(c, 62, 13, 98, 24, 0xFF7EC8F0);
+            rect(c, 62, 19.5f, 98, 24, 0xFF9AD8F6);
+            circ(c, 90f, 17f, 2.2f, 0xFFFFE680);
+            rect(c, 79.2f, 13, 80.8f, 24, 0xFFF4F0E0);
+            rect(c, 62, 18.2f, 98, 19.4f, 0xFFF4F0E0);
+            rect(c, 58, 26, 102, 28, 0xFFD8D0B8);
+            poly(c, 0xFFB03040, 0, 0, 56f, 9f, 63f, 9f, 63f, 26f, 56f, 28f);
+            poly(c, 0xFFB03040, 0, 0, 104f, 9f, 97f, 9f, 97f, 26f, 104f, 28f);
+        }
+        if (row == 0) {
+            rect(c, 70, 85, 90, 90, 0xFF3B1F10);
+            poly(c, 0xCCFFD84A, 0, 0, 76f, 86f, 84f, 86f, 80f, 89.5f);
+        }
+        txt(c, "Stanza " + (me.room + 1), 8f, 85f, 5f, 0x99502A10, Paint.Align.LEFT, true);
 
+        // mobili a parete
+        Furn near = nearFurn(me);
+        for (Furn f : rooms[me.room]) if (f.wall) drawWallFurn(c, f, me, f == near);
+
+        // oggetti con ordinamento per profondita
+        Object[] objs = new Object[5];
+        float[] oy = new float[5];
+        int n = 0;
+        for (Furn f : rooms[me.room]) {
+            if (!f.wall) {
+                objs[n] = f;
+                oy[n] = f.y;
+                n++;
+            }
+        }
+        if (human.room == me.room) {
+            objs[n] = human;
+            oy[n] = human.y;
+            n++;
+        }
+        if (ai.room == me.room) {
+            objs[n] = ai;
+            oy[n] = ai.y;
+            n++;
+        }
+        for (int i = 1; i < n; i++) {
+            Object o = objs[i];
+            float yv = oy[i];
+            int j = i - 1;
+            while (j >= 0 && oy[j] > yv) {
+                objs[j + 1] = objs[j];
+                oy[j + 1] = oy[j];
+                j--;
+            }
+            objs[j + 1] = o;
+            oy[j + 1] = yv;
+        }
+        for (int i = 0; i < n; i++) {
+            if (objs[i] instanceof Furn) drawFloorFurn(c, (Furn) objs[i], me, objs[i] == near);
+            else drawSpy(c, (Spy) objs[i]);
+        }
+
+        // esplosione
+        for (Spy sp : new Spy[]{human, ai}) {
+            if (sp.boom > 0 && sp.room == me.room) {
+                float pr = 1f - sp.boom / 0.6f;
+                float r = 6f + pr * 14f;
+                star(c, sp.x, sp.y - 10f, r, r * 0.5f, 9, 0xFFFF8A00);
+                star(c, sp.x, sp.y - 10f, r * 0.7f, r * 0.35f, 9, 0xFFFFE040);
+                star(c, sp.x, sp.y - 10f, r * 0.35f, r * 0.18f, 7, 0xFFFFFFFF);
+            }
+        }
         if (me.msgT > 0) {
-            txt(c, me.msg, 81f, 51f, 7.5f, 0xFF000000, Paint.Align.CENTER, true);
-            txt(c, me.msg, 80f, 50f, 7.5f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            p.setTextSize(7.5f);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            float w = p.measureText(me.msg) + 10f;
+            rrect(c, 80f - w / 2f, 40f, 80f + w / 2f, 52f, 3f, 0xCC000020);
+            txt(c, me.msg, 80f, 48.5f, 7.5f, 0xFFFFFFFF, Paint.Align.CENTER, true);
         }
         if (me.flash > 0) rect(c, 0, 0, RW, RH, 0x55FF0000);
     }
 
-    void drawFurn(Canvas c, Furn f, Spy me, boolean near) {
+    void trapMarker(Canvas c, Furn f, Spy me, float x, float y) {
+        if (f.trap != 0 && f.trapOwner == owner(me)) {
+            float pulse = 1f + 0.2f * (float) Math.sin(anim * 8);
+            circ(c, x, y, 3.3f * pulse, 0xFF111122);
+            circ(c, x, y, 2.5f * pulse, f.trap == 1 ? 0xFFFF3030 : 0xFF3A9BFF);
+        }
+    }
+
+    void drawWallFurn(Canvas c, Furn f, Spy me, boolean near) {
         float x = f.x, y = f.y;
-        switch (f.type) {
-            case 0:
-                rect(c, x - 11, y - 15, x + 11, y - 12, 0xFFD9A25E);
-                rect(c, x - 11, y - 12, x + 11, y - 2, 0xFF9A5A22);
-                rect(c, x - 9, y - 10, x - 1, y - 4, 0xFF7A430F);
-                rect(c, x + 1, y - 10, x + 9, y - 4, 0xFF7A430F);
-                break;
-            case 1:
-                rect(c, x - 8, y - 26, x + 8, y - 2, 0xFF7F8AA8);
-                rect(c, x - 0.5f, y - 26, x + 0.5f, y - 2, 0xFF4A5470);
-                rect(c, x - 4, y - 14, x - 2, y - 12, 0xFFFFFFFF);
-                rect(c, x + 2, y - 14, x + 4, y - 12, 0xFFFFFFFF);
-                break;
-            case 2:
-                rect(c, x - 6, y - 11.5f, x + 6, y - 10, 0xFF8A8A8A);
-                rect(c, x - 5, y - 10, x + 5, y - 1, 0xFF5A5A5A);
-                break;
-            case 3:
-                rect(c, x - 10, y - 27, x + 10, y - 12, 0xFF6A3A1A);
-                rect(c, x - 8, y - 25, x + 8, y - 14, 0xFF3AA0D0);
-                rect(c, x - 8, y - 20, x + 8, y - 14, 0xFF3A9A4A);
-                break;
-            default:
-                rect(c, x - 12, 4, x + 12, y - 4, 0xFF6A3A1A);
-                for (float yy = 8f; yy < 28f; yy += 7f) {
-                    rect(c, x - 11, yy, x + 11, yy + 5, 0xFF3A220F);
-                    rect(c, x - 10, yy + 1, x - 6, yy + 5, 0xFFD04040);
-                    rect(c, x - 5, yy + 2, x - 2, yy + 5, 0xFF4060D0);
-                    rect(c, x + 1, yy + 1, x + 5, yy + 5, 0xFF40B060);
+        if (f.type == 3) {
+            rect(c, x - 10.5f, 11.5f, x + 10.5f, 24.5f, 0xFF3E2008);
+            rect(c, x - 10, 12, x + 10, 24, 0xFF7A4520);
+            rect(c, x - 8, 14, x + 8, 22, 0xFF6EBBE8);
+            poly(c, 0xFF3F9A4C, 0, 0, x - 8f, 22f, x - 8f, 19f, x - 3f, 17f, x + 2f, 20f, x + 8f, 18f, x + 8f, 22f);
+            circ(c, x + 4.5f, 16.5f, 1.5f, 0xFFFFE680);
+            rect(c, x - 10, 12, x + 10, 12.8f, 0x44FFFFFF);
+        } else {
+            rect(c, x - 11.5f, 9, x + 11.5f, 30, 0xFF3E2008);
+            rect(c, x - 10.5f, 10, x + 10.5f, 29.5f, 0xFF5A3216);
+            for (int r = 0; r < 3; r++) {
+                float sb = 16.5f + r * 6.5f;
+                int idx = 0;
+                for (float xx = x - 9.8f; xx < x + 9f; xx += 2.3f) {
+                    int bc = BOOK_COL[(idx * 5 + r * 3 + (int) f.x) % 6];
+                    float h = 4f + ((idx + r) % 3) * 0.7f;
+                    rect(c, xx, sb - h, xx + 2f, sb, bc);
+                    idx++;
                 }
-                break;
+                rect(c, x - 10.5f, sb, x + 10.5f, sb + 0.9f, 0xFF3E2008);
+            }
         }
         if (near) {
-            if (f.wall) rect(c, x - 2, y - 2, x + 2, y + 1, 0xFFFFE000);
-            else rect(c, x - 2, y - 32, x + 2, y - 29, 0xFFFFE000);
+            float bob = (float) Math.sin(anim * 6) * 1.2f;
+            poly(c, 0xFFFFE000, 0xFF8A6A00, 0.4f, x, y - 2f + bob, x - 3f, y + 3.5f + bob, x + 3f, y + 3.5f + bob);
         }
-        if (f.trap != 0 && f.trapOwner == owner(me)) {
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(f.trap == 1 ? 0xFFFF2020 : 0xFF2080FF);
-            c.drawCircle(x + 9, y - 5, 2.4f, p);
+        trapMarker(c, f, me, x + 8f, y - 6f);
+    }
+
+    void drawFloorFurn(Canvas c, Furn f, Spy me, boolean near) {
+        float sc = 0.85f + 0.25f * ((f.y - 34f) / 54f);
+        oval(c, f.x - 12f * sc, f.y - 2.2f * sc, f.x + 12f * sc, f.y + 2.2f * sc, 0x44000000);
+        c.save();
+        c.translate(f.x, f.y);
+        c.scale(sc, sc);
+        if (f.type == 0) {
+            rect(c, -12f, -4f, -10.4f, 0f, 0xFF5A3410);
+            rect(c, 10.4f, -4f, 12f, 0f, 0xFF5A3410);
+            rect(c, -12.5f, -12.5f, 12.5f, -4f, 0xFFA0612A);
+            poly(c, 0xFFD9A25E, 0xFF8A5220, 0.4f, -11f, -17f, 11f, -17f, 13.5f, -12.5f, -13.5f, -12.5f);
+            rect(c, -10.5f, -10.8f, -1f, -5.2f, 0xFF7A4418);
+            rect(c, 1f, -10.8f, 10.5f, -5.2f, 0xFF7A4418);
+            circ(c, -5.7f, -8f, 0.75f, 0xFFF0C030);
+            circ(c, 5.7f, -8f, 0.75f, 0xFFF0C030);
+            rect(c, -9f, -17.8f, -3f, -16.8f, 0xFFFFFFFF);
+            rect(c, 6.8f, -20f, 7.4f, -17f, 0xFF444444);
+            poly(c, 0xFFFFD84A, 0, 0, 5f, -23f, 9.5f, -23f, 10.5f, -20f, 4f, -20f);
+        } else if (f.type == 1) {
+            rect(c, -9.5f, -30f, 9.5f, -28.5f, 0xFF6D7692);
+            rect(c, -9f, -28.5f, 9f, -1f, 0xFF8A93B0);
+            rect(c, -8f, -27f, -0.8f, -3f, 0xFF9AA3C0);
+            rect(c, 0.8f, -27f, 8f, -3f, 0xFF7F88A6);
+            rect(c, -0.5f, -28.5f, 0.5f, -1f, 0xFF3E465E);
+            circ(c, -2f, -14f, 0.9f, 0xFFF0C030);
+            circ(c, 2f, -14f, 0.9f, 0xFFF0C030);
+            rect(c, -9f, -1f, -7f, 0f, 0xFF3E465E);
+            rect(c, 7f, -1f, 9f, 0f, 0xFF3E465E);
+        } else {
+            poly(c, 0xFF7A7F8C, 0xFF3C404C, 0.5f, -5.5f, -11f, 5.5f, -11f, 4.2f, -1f, -4.2f, -1f);
+            rect(c, -2.4f, -10f, -1.9f, -2f, 0x33000000);
+            rect(c, -0.25f, -10f, 0.25f, -2f, 0x33000000);
+            rect(c, 1.9f, -10f, 2.4f, -2f, 0x33000000);
+            oval(c, -6f, -12.8f, 6f, -9.4f, 0xFF9AA0AE);
+            oval(c, -4.8f, -12.3f, 4.8f, -10f, 0xFF2B2E38);
+            circ(c, -1.5f, -12f, 1.6f, 0xFFF2F2F2);
+            circ(c, 1.8f, -12.6f, 1.3f, 0xFFE0E0E0);
         }
+        c.restore();
+        if (near) {
+            float bob = (float) Math.sin(anim * 6) * 1.2f;
+            float ty = f.y - (f.type == 1 ? 33f : 25f) * sc - bob;
+            poly(c, 0xFFFFE000, 0xFF8A6A00, 0.4f, f.x - 3f, ty - 5f, f.x + 3f, ty - 5f, f.x, ty);
+        }
+        trapMarker(c, f, me, f.x + 10f * sc, f.y - 5f * sc);
     }
 
     void drawSpy(Canvas c, Spy sp) {
         float x = sp.x, y = sp.y;
+        float sc = 0.62f + 0.3f * ((y - 34f) / 54f);
         boolean white = sp.human;
-        int body = white ? 0xFFFFFFFF : 0xFF151515;
-        int line = white ? 0xFF222222 : 0xFFEEEEEE;
-        int skin = 0xFFFFD0A0;
+        int body = white ? 0xFFF6F6F6 : 0xFF17171F;
+        int shade = white ? 0xFFC4C4D2 : 0xFF050509;
+        int ln = white ? 0xFF15151F : 0xFFEDEDF5;
+        int pants = white ? 0xFF6A6A80 : 0xFF2C2C3A;
         int dir = sp.faceRight ? 1 : -1;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0x55000000);
-        c.drawOval(x - 6f, y - 1.5f, x + 6f, y + 1.5f, p);
-        if (sp.stun > 0) {
-            rect(c, x - 10, y - 7, x + 4, y - 1, line);
-            rect(c, x - 9, y - 6, x + 3, y - 2, body);
-            rect(c, x + 4, y - 7, x + 10, y - 1, skin);
-            txt(c, "* * *", x, y - 11, 6f, 0xFFFFE000, Paint.Align.CENTER, true);
-            return;
+        int skin = 0xFFFFD2A4, skinD = 0xFFD9A06E;
+        boolean ko = sp.stun > 0;
+        oval(c, x - 8f * sc, y - 2f * sc, x + 8f * sc, y + 2f * sc, 0x55000000);
+        c.save();
+        c.translate(x, y);
+        c.scale(sc, sc);
+        if (ko) {
+            c.translate(0f, -3f);
+            c.rotate(90f * dir);
         }
-        float leg = (float) Math.sin(sp.walk * 0.5f) * 1.5f;
-        rect(c, x - 3.5f, y - 6, x - 0.5f, y - Math.max(0f, leg), 0xFF333333);
-        rect(c, x + 0.5f, y - 6, x + 3.5f, y - Math.max(0f, -leg), 0xFF333333);
-        rect(c, x - 4.7f, y - 14.7f, x + 4.7f, y - 5.8f, line);
-        rect(c, x - 4f, y - 14f, x + 4f, y - 6f, body);
-        if (sp.swing > 0) {
-            rect(c, x + dir * 3f, y - 12.5f, x + dir * 12f, y - 10.5f, line);
-            rect(c, x + dir * 3.5f, y - 12f, x + dir * 11.5f, y - 11f, body);
+        float sw = ko ? 0f : (float) Math.sin(sp.walk * 0.45f) * 3f;
+        float lx = -2.3f + sw * 0.5f, rx = 2.3f - sw * 0.5f;
+        rect(c, lx - 1.5f, -9f, lx + 1.5f, -1.5f, pants);
+        rect(c, rx - 1.5f, -9f, rx + 1.5f, -1.5f, pants);
+        float so = dir > 0 ? 0f : -2.2f, se = dir > 0 ? 2.2f : 0f;
+        rect(c, lx - 1.7f + so, -1.9f, lx + 1.7f + se, 0f, 0xFF0A0A0A);
+        rect(c, rx - 1.7f + so, -1.9f, rx + 1.7f + se, 0f, 0xFF0A0A0A);
+        // braccio dietro
+        float bax = -dir * 6.4f;
+        rect(c, bax - 1.3f, -19f, bax + 1.3f, -10f, shade);
+        circ(c, bax, -9.3f, 1.5f, skinD);
+        // cappotto
+        poly(c, body, ln, 0.7f, -5f, -19.5f, 5f, -19.5f, 6.8f, -8f, -6.8f, -8f);
+        rect(c, -6.8f, -9.4f, 6.8f, -8f, shade);
+        rect(c, -5.9f, -14f, 5.9f, -12.6f, shade);
+        rect(c, -1f, -14.2f, 1f, -12.4f, 0xFFE8C040);
+        poly(c, shade, 0, 0, -2.8f, -19.5f, 2.8f, -19.5f, 0f, -14.6f);
+        // braccio davanti
+        if (sp.swing > 0 && !ko) {
+            rect(c, dir * 3f, -18.3f, dir * 13f, -15.8f, body);
+            circ(c, dir * 13.6f, -17f, 2.2f, skin);
+        } else {
+            float fax = dir * 6.4f;
+            rect(c, fax - 1.3f, -19f, fax + 1.3f, -10f, body);
+            circ(c, fax, -9.3f, 1.5f, skin);
         }
-        rect(c, x - 3, y - 19, x + 3, y - 14, skin);
-        rect(c, x + dir * 3f - 1f, y - 17.5f, x + dir * 5f, y - 16f, skin);
-        rect(c, x - 6f, y - 20.5f, x + 6f, y - 18.3f, line);
-        rect(c, x - 5.5f, y - 20f, x + 5.5f, y - 18.8f, body);
-        rect(c, x - 3.8f, y - 24.5f, x + 3.8f, y - 19.8f, line);
-        rect(c, x - 3.3f, y - 24f, x + 3.3f, y - 20f, body);
+        // testa
+        rect(c, -1.5f, -20.5f, 1.5f, -18.8f, skinD);
+        oval(c, -3.6f, -26.6f, 3.6f, -19.4f, skin);
+        poly(c, skin, skinD, 0.5f, dir * 2.8f, -24.6f, dir * 10f, -21.2f, dir * 3f, -20.8f);
+        if (ko) {
+            line(c, dir * 0.4f - 1f, -25f, dir * 0.4f + 1f, -23f, 0.5f, 0xFF000000);
+            line(c, dir * 0.4f + 1f, -25f, dir * 0.4f - 1f, -23f, 0.5f, 0xFF000000);
+        } else {
+            circ(c, dir * 1.2f, -24.3f, 1.35f, 0xFFFFFFFF);
+            circ(c, dir * 1.8f, -24.3f, 0.7f, 0xFF000000);
+        }
+        // cappello
+        oval(c, -8.5f, -29.5f, 8.5f, -24.8f, ln);
+        oval(c, -8f, -29f, 8f, -25.2f, body);
+        rrect(c, -5f, -35.2f, 5f, -27f, 1.8f, ln);
+        rrect(c, -4.5f, -34.7f, 4.5f, -27f, 1.5f, body);
+        rect(c, -4.5f, -30.4f, 4.5f, -28.4f, ln);
+        c.restore();
+
+        if (ko) {
+            float hx = x + dir * 23f * sc, hy = y - 3f * sc - 7f * sc;
+            for (int i = 0; i < 3; i++) {
+                float a = anim * 6f + i * 2.09f;
+                star(c, hx + (float) Math.cos(a) * 6f * sc, hy + (float) Math.sin(a) * 2.5f * sc, 2.4f, 1f, 5, 0xFFFFE000);
+            }
+        }
         if (sp.actKind != 0) {
             float total = sp.actKind == 1 ? 1.0f : 0.6f;
             float pr = clamp(1f - sp.act / total, 0f, 1f);
-            rect(c, x - 8, y - 30, x + 8, y - 27.5f, 0x88000000);
-            rect(c, x - 8, y - 30, x - 8 + 16 * pr, y - 27.5f, 0xFFFFFF00);
+            float by0 = y - 39f * sc;
+            rrect(c, x - 8.5f, by0 - 0.5f, x + 8.5f, by0 + 3f, 1.5f, 0xAA000000);
+            rect(c, x - 8f, by0, x - 8f + 16f * pr, by0 + 2.2f, 0xFFFFE030);
+        }
+    }
+
+    void drawBtnIcon(Canvas c, int i, float cx, float cy, float r) {
+        switch (i) {
+            case 0:
+                ring(c, cx - r * 0.12f, cy - r * 0.12f, r * 0.55f, r * 0.2f, 0xFFFFFFFF);
+                line(c, cx + r * 0.3f, cy + r * 0.3f, cx + r * 0.8f, cy + r * 0.8f, r * 0.28f, 0xFFFFFFFF);
+                break;
+            case 1:
+                star(c, cx, cy, r * 0.85f, r * 0.4f, 8, 0xFFFFE680);
+                star(c, cx, cy, r * 0.5f, r * 0.25f, 8, 0xFFFFFFFF);
+                break;
+            case 2:
+                circ(c, cx, cy + r * 0.12f, r * 0.62f, 0xFF15151B);
+                circ(c, cx - r * 0.2f, cy - r * 0.08f, r * 0.17f, 0xFF8A8A98);
+                line(c, cx + r * 0.3f, cy - r * 0.4f, cx + r * 0.55f, cy - r * 0.75f, r * 0.14f, 0xFFD8C080);
+                star(c, cx + r * 0.62f, cy - r * 0.82f, r * 0.3f, r * 0.12f, 5, 0xFFFFE040);
+                break;
+            default:
+                for (int k = 0; k < 5; k++) {
+                    float yy = cy - r * 0.7f + k * r * 0.34f;
+                    float x1 = (k % 2 == 0) ? cx - r * 0.55f : cx + r * 0.55f;
+                    float x2 = (k % 2 == 0) ? cx + r * 0.55f : cx - r * 0.55f;
+                    line(c, x1, yy, x2, yy + r * 0.34f, r * 0.17f, 0xFFFFFFFF);
+                }
+                break;
         }
     }
 
     void drawControls(Canvas c) {
         // joystick
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0x33FFFFFF);
-        c.drawCircle(jx, jy, jr, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(4f);
-        p.setColor(0x88FFFFFF);
-        c.drawCircle(jx, jy, jr, p);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xCCFFFFFF);
-        c.drawCircle(jx + joyX * jr * 0.6f, jy + joyY * jr * 0.6f, jr * 0.38f, p);
+        circ(c, jx, jy + 6f, jr, 0x33000000);
+        circ(c, jx, jy, jr, 0x40000030);
+        ring(c, jx, jy, jr, 6f, 0x99FFFFFF);
+        ring(c, jx, jy, jr * 0.62f, 2f, 0x33FFFFFF);
+        float ar = jr * 0.14f;
+        poly(c, 0x77FFFFFF, 0, 0, jx, jy - jr * 0.86f, jx - ar, jy - jr * 0.7f, jx + ar, jy - jr * 0.7f);
+        poly(c, 0x77FFFFFF, 0, 0, jx, jy + jr * 0.86f, jx - ar, jy + jr * 0.7f, jx + ar, jy + jr * 0.7f);
+        poly(c, 0x77FFFFFF, 0, 0, jx - jr * 0.86f, jy, jx - jr * 0.7f, jy - ar, jx - jr * 0.7f, jy + ar);
+        poly(c, 0x77FFFFFF, 0, 0, jx + jr * 0.86f, jy, jx + jr * 0.7f, jy - ar, jx + jr * 0.7f, jy + ar);
+        float kx = jx + joyX * jr * 0.6f, ky = jy + joyY * jr * 0.6f;
+        circ(c, kx, ky + 5f, jr * 0.38f, 0x55000000);
+        circ(c, kx, ky, jr * 0.38f, 0xFF8C86E8);
+        circ(c, kx, ky - jr * 0.03f, jr * 0.32f, 0xFFB9B4F8);
+        circ(c, kx - jr * 0.1f, ky - jr * 0.14f, jr * 0.1f, 0x88FFFFFF);
         // pulsanti
         String[] names = {"CERCA", "COLPISCI", "BOMBA", "MOLLA"};
-        int[] cols = {0xFF2EB04A, 0xFFD03030, 0xFFE08A20, 0xFF2080E0};
+        int[] cols = {0xFF2EB04A, 0xFFD03030, 0xFFE08A20, 0xFF2F80E0};
         for (int i = 0; i < 4; i++) {
             boolean off = (i == 2 && human.bombs <= 0) || (i == 3 && human.springs <= 0);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(off ? 0xFF555577 : cols[i]);
-            c.drawCircle(bx[i], by[i], br, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(5f);
-            p.setColor(0xCCFFFFFF);
-            c.drawCircle(bx[i], by[i], br, p);
-            txt(c, names[i], bx[i], by[i] + br * 0.12f, br * 0.33f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            int base = off ? 0xFF55557A : cols[i];
+            int dark = ((base & 0x00FEFEFE) >> 1) | 0xFF000000;
+            float x = bx[i], y = by[i];
+            circ(c, x, y + br * 0.1f, br, 0x55000000);
+            circ(c, x, y, br, dark);
+            circ(c, x, y - br * 0.05f, br * 0.92f, base);
+            oval(c, x - br * 0.6f, y - br * 0.85f, x + br * 0.6f, y - br * 0.25f, 0x33FFFFFF);
+            ring(c, x, y, br, 4f, 0xBBFFFFFF);
+            drawBtnIcon(c, i, x, y - br * 0.2f, br * 0.42f);
+            txt(c, names[i], x, y + br * 0.66f, br * 0.29f, 0xFFFFFFFF, Paint.Align.CENTER, true);
             if (i >= 2) {
                 int n = i == 2 ? human.bombs : human.springs;
-                txt(c, "x" + n, bx[i], by[i] + br * 0.55f, br * 0.3f, 0xFFFFFFFF, Paint.Align.CENTER, false);
+                circ(c, x + br * 0.74f, y - br * 0.74f, br * 0.27f, 0xFF111122);
+                ring(c, x + br * 0.74f, y - br * 0.74f, br * 0.27f, 2f, 0xFFFFFFFF);
+                txt(c, "" + n, x + br * 0.74f, y - br * 0.63f, br * 0.32f, 0xFFFFFFFF, Paint.Align.CENTER, true);
             }
         }
     }
 
     void drawOver(Canvas c) {
-        rect(c, 0, 0, W, H, 0xAA000000);
+        rect(c, 0, 0, W, H, 0xAA000010);
         float cx = W / 2f;
-        txt(c, overTitle, cx, H * 0.42f, W * 0.12f, 0xFFFFE000, Paint.Align.CENTER, true);
-        txt(c, overSub, cx, H * 0.42f + W * 0.09f, W * 0.04f, 0xFFFFFFFF, Paint.Align.CENTER, false);
+        rrect(c, W * 0.08f, H * 0.32f, W * 0.92f, H * 0.66f, 40f, 0xEE1E1670);
+        txtS(c, overTitle, cx, H * 0.43f, W * 0.12f, 0xFFFFE000, Paint.Align.CENTER, W * 0.007f);
+        txt(c, overSub, cx, H * 0.43f + W * 0.09f, W * 0.04f, 0xFFFFFFFF, Paint.Align.CENTER, false);
         if (overT > 1f) {
-            txt(c, "Tocca per rigiocare", cx, H * 0.6f, W * 0.06f, 0xFF7CFF8A, Paint.Align.CENTER, true);
+            txtS(c, "Tocca per rigiocare", cx, H * 0.6f, W * 0.06f, 0xFF7CFF8A, Paint.Align.CENTER, 3f);
         }
     }
 }
