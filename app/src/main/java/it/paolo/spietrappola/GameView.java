@@ -718,23 +718,23 @@ public class GameView extends View {
         txtS(c, "TRAPPOLA", cx, H * 0.085f + W * 0.15f, W * 0.15f, 0xFFFFE000, Paint.Align.CENTER, W * 0.01f);
         Spy a = new Spy(), b = new Spy();
         a.human = true;
-        a.x = -17f;
+        a.x = -22f;
         a.y = 88f;
         a.walk = anim * 5f;
-        b.x = 17f;
+        b.x = 22f;
         b.y = 88f;
         b.faceRight = false;
         b.walk = anim * 5f + 2f;
         c.save();
-        c.translate(cx, H * 0.345f);
-        float k = W / 85f;
+        float k = W / 110f;
+        c.translate(cx, H * 0.385f - 88f * k);
         c.scale(k, k);
         drawSpy(c, a);
         drawSpy(c, b);
-        star(c, 0f, -18f + (float) Math.sin(anim * 4) * 1.5f, 4f, 1.8f, 5, 0xFFFFE000);
+        star(c, 0f, 62f + (float) Math.sin(anim * 4) * 1.5f, 5f, 2.2f, 5, 0xFFFFE000);
         c.restore();
-        float cardTop = H * 0.375f;
-        float cardBot = H * 0.84f;
+        float cardTop = H * 0.415f;
+        float cardBot = H * 0.855f;
         rrect(c, W * 0.06f, cardTop, W * 0.94f, cardBot, 36f, 0x66000020);
         float sz = W * 0.04f;
         float y = cardTop + sz * 2f;
@@ -758,7 +758,7 @@ public class GameView extends View {
             y += sz * 1.4f;
         }
         float pulse = 1f + 0.05f * (float) Math.sin(anim * 5);
-        txtS(c, "TOCCA PER GIOCARE", cx, H * 0.91f, W * 0.062f * pulse, 0xFF7CFF8A, Paint.Align.CENTER, W * 0.004f);
+        txtS(c, "TOCCA PER GIOCARE", cx, H * 0.925f, W * 0.062f * pulse, 0xFF7CFF8A, Paint.Align.CENTER, W * 0.004f);
     }
 
     void drawTop(Canvas c) {
